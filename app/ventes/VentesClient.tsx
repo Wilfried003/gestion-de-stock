@@ -57,6 +57,8 @@ export default function VentesClient() {
     }, 0);
   }, [lineItems, articles]);
 
+  const usedArticleIds = useMemo(() => new Set(lineItems.map((item) => item.articleId)), [lineItems]);
+
   const updateLine = (id: string, data: Partial<LineItem>) => {
     setLineItems((prev) => prev.map((line) => (line.id === id ? { ...line, ...data } : line)));
   };
@@ -66,9 +68,15 @@ export default function VentesClient() {
   };
 
   const addLine = () => {
+    const available = articles.find((a) => !usedArticleIds.has(a.id));
+    if (!available) {
+      setError("Tous les articles sont déjà ajoutés.");
+      return;
+    }
+
     setLineItems((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), articleId: articles[0]?.id ?? "", quantity: 1 },
+      { id: crypto.randomUUID(), articleId: available.id, quantity: 1 },
     ]);
   };
 
@@ -78,6 +86,11 @@ export default function VentesClient() {
 
     if (!name.trim()) {
       setError("Veuillez donner un nom à la vente.");
+      return;
+    }
+
+    if (new Set(lineItems.map((line) => line.articleId)).size !== lineItems.length) {
+      setError("Un article est sélectionné plusieurs fois. Veuillez vérifier les lignes.");
       return;
     }
 
@@ -173,7 +186,11 @@ export default function VentesClient() {
                         onChange={(e) => updateLine(line.id, { articleId: e.target.value })}
                       >
                         {articles.map((option) => (
-                          <option key={option.id} value={option.id}>
+                          <option
+                            key={option.id}
+                            value={option.id}
+                            disabled={usedArticleIds.has(option.id) && option.id !== line.articleId}
+                          >
                             {option.name}
                           </option>
                         ))}
@@ -212,7 +229,8 @@ export default function VentesClient() {
               <button
                 type="button"
                 onClick={addLine}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+                disabled={usedArticleIds.size >= articles.length}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Ajouter un article
               </button>

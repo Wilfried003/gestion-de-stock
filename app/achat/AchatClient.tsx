@@ -49,6 +49,17 @@ export default function AchatClient() {
     }, 0);
   }, [lineItems, articles]);
 
+  const totalSpending = useMemo(() => {
+    return purchases.reduce((sum, purchase) => {
+      return (
+        sum +
+        purchase.items.reduce((inner, item) => inner + item.quantity * item.unitPrice, 0)
+      );
+    }, 0);
+  }, [purchases]);
+
+  const usedArticleIds = useMemo(() => new Set(lineItems.map((item) => item.articleId)), [lineItems]);
+
   const updateLine = (id: string, data: Partial<LineItem>) => {
     setLineItems((prev) => prev.map((line) => (line.id === id ? { ...line, ...data } : line)));
   };
@@ -58,9 +69,15 @@ export default function AchatClient() {
   };
 
   const addLine = () => {
+    const available = articles.find((a) => !usedArticleIds.has(a.id));
+    if (!available) {
+      setError("Tous les articles sont déjà ajoutés.");
+      return;
+    }
+
     setLineItems((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), articleId: articles[0]?.id ?? "", quantity: 1 },
+      { id: crypto.randomUUID(), articleId: available.id, quantity: 1 },
     ]);
   };
 
@@ -70,6 +87,11 @@ export default function AchatClient() {
 
     if (!name.trim()) {
       setError("Veuillez donner un nom à l'achat.");
+      return;
+    }
+
+    if (new Set(lineItems.map((line) => line.articleId)).size !== lineItems.length) {
+      setError("Un article est sélectionné plusieurs fois. Veuillez vérifier les lignes.");
       return;
     }
 
@@ -152,7 +174,11 @@ export default function AchatClient() {
                         onChange={(e) => updateLine(line.id, { articleId: e.target.value })}
                       >
                         {articles.map((option) => (
-                          <option key={option.id} value={option.id}>
+                          <option
+                            key={option.id}
+                            value={option.id}
+                            disabled={usedArticleIds.has(option.id) && option.id !== line.articleId}
+                          >
                             {option.name}
                           </option>
                         ))}
@@ -189,7 +215,8 @@ export default function AchatClient() {
               <button
                 type="button"
                 onClick={addLine}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+                disabled={usedArticleIds.size >= articles.length}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Ajouter un article
               </button>
@@ -208,79 +235,82 @@ export default function AchatClient() {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Historique des achats</h2>
-          <p className="mt-1 text-sm text-slate-600">Consultez les achats enregistrés et leurs détails.</p>
+          <h2 className="text-lg font-semibold text-slate-900">Total</h2>
+          <p className="mt-2 text-3xl font-semibold text-slate-900">{formatCurrency(totalSpending)}</p>
+          <p className="mt-1 text-sm text-slate-600">Total des achats enregistrés.</p>
+        </div>
+      </section>
 
-          {purchases.length === 0 ? (
-            <p className="mt-4 text-sm text-slate-600">Aucun achat enregistré pour l'instant.</p>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {purchases.map((purchase) => {
-                const total = purchase.items.reduce(
-                  (sum, item) => sum + item.quantity * item.unitPrice,
-                  0
-                );
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Historique des achats</h2>
+        <p className="mt-1 text-sm text-slate-600">Dernières entrées (triées par date récente).</p>
 
-                return (
-                  <div
-                    key={purchase.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-4"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">{purchase.name}</div>
-                        <div className="text-xs text-slate-600">{formatDateTime(purchase.date)}</div>
-                      </div>
+        {purchases.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-600">Aucun achat enregistré pour l'instant.</p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {purchases.map((purchase) => {
+              const total = purchase.items.reduce(
+                (sum, item) => sum + item.quantity * item.unitPrice,
+                0
+              );
 
-                      <div className="flex items-center gap-2">
-                        <div className="text-sm font-semibold text-slate-900">{formatCurrency(total)}</div>
-                        <button
-                          type="button"
-                          onClick={() => toggleDetails(purchase.id)}
-                          className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          {expandedPurchaseId === purchase.id ? "Masquer" : "Détails"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deletePurchase(purchase.id)}
-                          className="rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
-                        >
-                          Supprimer
-                        </button>
-                      </div>
+              return (
+                <div key={purchase.id} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{purchase.name}</div>
+                      <div className="text-xs text-slate-600">{formatDateTime(purchase.date)}</div>
                     </div>
 
-                    {expandedPurchaseId === purchase.id ? (
-                      <div className="mt-3 rounded-lg bg-white p-3">
-                        <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3">
-                          <div className="font-semibold text-slate-900">Article</div>
-                          <div className="font-semibold text-slate-900">Quantité</div>
-                          <div className="font-semibold text-slate-900">Coût</div>
-                        </div>
-                        <div className="mt-2 space-y-2">
-                          {purchase.items.map((item) => {
-                            const article = articles.find((a) => a.id === item.articleId);
-                            return (
-                              <div
-                                key={item.articleId}
-                                className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3"
-                              >
-                                <div>{article?.name ?? "Article supprimé"}</div>
-                                <div>{item.quantity}</div>
-                                <div>{formatCurrency(item.quantity * item.unitPrice)}</div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
+                    <div className="flex items-center gap-2">
+                      <div className="text-sm font-semibold text-slate-900">{formatCurrency(total)}</div>
+                      <button
+                        type="button"
+                        onClick={() => toggleDetails(purchase.id)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        {expandedPurchaseId === purchase.id ? "Masquer" : "Détails"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePurchase(purchase.id)}
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                      >
+                        Supprimer
+                      </button>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+
+                  {expandedPurchaseId === purchase.id ? (
+                    <div className="mt-3 rounded-lg bg-white p-3">
+                      <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3">
+                        <div className="font-semibold text-slate-900">Article</div>
+                        <div className="font-semibold text-slate-900">Quantité</div>
+                        <div className="font-semibold text-slate-900">Coût</div>
+                      </div>
+                      <div className="mt-2 space-y-2">
+                        {purchase.items.map((item) => {
+                          const article = articles.find((a) => a.id === item.articleId);
+                          return (
+                            <div
+                              key={item.articleId}
+                              className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3"
+                            >
+                              <div>{article?.name ?? "Article supprimé"}</div>
+                              <div>{item.quantity}</div>
+                              <div>{formatCurrency(item.quantity * item.unitPrice)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

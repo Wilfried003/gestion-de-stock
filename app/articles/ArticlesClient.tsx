@@ -11,15 +11,15 @@ const formatCurrency = (value: number) =>
   }).format(value);
 
 export default function ArticlesClient() {
-  const { articles, getStockForArticle, addArticle, updateArticle, deleteArticle } = useStock();
+  const { articles, addArticle, updateArticle, deleteArticle } = useStock();
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Article | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [formState, setFormState] = useState({
     name: "",
-    purchasePrice: 0,
-    salePrice: 0,
+    purchasePrice: "",
+    salePrice: "",
   });
 
   const filtered = useMemo(() => {
@@ -31,7 +31,7 @@ export default function ArticlesClient() {
 
   const resetForm = () => {
     setEditing(null);
-    setFormState({ name: "", purchasePrice: 0, salePrice: 0 });
+    setFormState({ name: "", purchasePrice: "", salePrice: "" });
     setError(null);
   };
 
@@ -40,20 +40,20 @@ export default function ArticlesClient() {
     setError(null);
 
     const name = formState.name.trim();
-    const purchasePrice = Math.max(0, formState.purchasePrice);
-    const salePrice = Math.max(0, formState.salePrice);
+    const purchasePrice = Number(formState.purchasePrice);
+    const salePrice = Number(formState.salePrice);
 
     if (!name) {
       setError("Le nom de l'article est requis.");
       return;
     }
 
-    if (purchasePrice <= 0) {
+    if (!formState.purchasePrice || isNaN(purchasePrice) || purchasePrice <= 0) {
       setError("Le prix d'achat doit être supérieur à 0.");
       return;
     }
 
-    if (salePrice <= 0) {
+    if (!formState.salePrice || isNaN(salePrice) || salePrice <= 0) {
       setError("Le prix de vente doit être supérieur à 0.");
       return;
     }
@@ -74,7 +74,11 @@ export default function ArticlesClient() {
 
   const startEdit = (article: Article) => {
     setEditing(article);
-    setFormState({ name: article.name, purchasePrice: article.purchasePrice, salePrice: article.salePrice });
+    setFormState({
+      name: article.name,
+      purchasePrice: article.purchasePrice.toString(),
+      salePrice: article.salePrice.toString(),
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -109,7 +113,7 @@ export default function ArticlesClient() {
               type="number"
               min={0}
               value={formState.purchasePrice}
-              onChange={(e) => setFormState((s) => ({ ...s, purchasePrice: Number(e.target.value) }))}
+              onChange={(e) => setFormState((s) => ({ ...s, purchasePrice: e.target.value }))}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
             />
           </div>
@@ -120,7 +124,7 @@ export default function ArticlesClient() {
               type="number"
               min={0}
               value={formState.salePrice}
-              onChange={(e) => setFormState((s) => ({ ...s, salePrice: Number(e.target.value) }))}
+              onChange={(e) => setFormState((s) => ({ ...s, salePrice: e.target.value }))}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
             />
           </div>
@@ -166,7 +170,6 @@ export default function ArticlesClient() {
             <thead className="bg-slate-50">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Nom</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Stock</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Prix achat</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Prix vente</th>
                 <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">Actions</th>
@@ -175,23 +178,17 @@ export default function ArticlesClient() {
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                  <td colSpan={4} className="px-4 py-6 text-center text-sm text-slate-500">
                     Aucun article ne correspond à la recherche.
                   </td>
                 </tr>
               ) : (
-                filtered.map((article) => {
-                  const stock = getStockForArticle(article.id);
-                  const isLow = stock < 3;
-                  return (
-                    <tr key={article.id} className={isLow ? "bg-yellow-50" : ""}>
-                      <td className="px-4 py-3 text-sm font-medium text-slate-900">{article.name}</td>
-                      <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                        {stock} {isLow ? "⚠️" : ""}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.purchasePrice)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.salePrice)}</td>
-                      <td className="px-4 py-3 text-center text-sm">
+                filtered.map((article) => (
+                  <tr key={article.id}>
+                    <td className="px-4 py-3 text-sm font-medium text-slate-900">{article.name}</td>
+                    <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.purchasePrice)}</td>
+                    <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.salePrice)}</td>
+                    <td className="px-4 py-3 text-center text-sm">
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
@@ -210,9 +207,8 @@ export default function ArticlesClient() {
                         </div>
                       </td>
                     </tr>
-                  );
-                })
-              )}
+                  ))
+                )}
             </tbody>
           </table>
         </div>
