@@ -24,6 +24,16 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    label: "Articles",
+    href: "/articles",
+    icon: (
+      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4h16v6H4z" />
+        <path d="M4 14h16v6H4z" />
+      </svg>
+    ),
+  },
+  {
     label: "Inventaire",
     href: "/inventaire",
     icon: (

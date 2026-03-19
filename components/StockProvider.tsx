@@ -2,35 +2,43 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-export type Category = "Boisson" | "Nourriture" | "Charbon";
-
-export type Product = {
+export type Article = {
   id: string;
   name: string;
-  category: Category;
-  stock: number;
-  alertThreshold: number;
   purchasePrice: number;
   salePrice: number;
 };
 
+export type Purchase = {
+  id: string;
+  articleId: string;
+  quantity: number;
+  unitPrice: number;
+  date: string; // ISO
+};
+
 export type Sale = {
   id: string;
-  productId: string;
-  productName: string;
+  articleId: string;
   quantity: number;
-  total: number;
-  date: string; // ISO string
+  unitPrice: number;
+  date: string; // ISO
 };
 
 export type StockContextValue = {
-  products: Product[];
+  articles: Article[];
+  purchases: Purchase[];
   sales: Sale[];
-  addProduct: (product: Omit<Product, "id">) => void;
-  updateProduct: (id: string, updates: Partial<Omit<Product, "id">>) => void;
-  deleteProduct: (id: string) => void;
-  recordSale: (productId: string, quantity: number) => void;
-  restockProduct: (productId: string, quantity: number) => void;
+  addArticle: (article: Omit<Article, "id" | "salePrice"> & { salePrice?: number }) => boolean;
+  updateArticle: (id: string, updates: Partial<Omit<Article, "id">>) => boolean;
+  deleteArticle: (id: string) => void;
+  addPurchase: (articleId: string, quantity: number) => boolean;
+  updatePurchase: (id: string, updates: Partial<Omit<Purchase, "id" | "articleId" | "unitPrice">>) => void;
+  deletePurchase: (id: string) => void;
+  addSale: (articleId: string, quantity: number) => boolean;
+  updateSale: (id: string, updates: Partial<Omit<Sale, "id" | "articleId" | "unitPrice">>) => void;
+  deleteSale: (id: string) => void;
+  getStockForArticle: (articleId: string) => number;
   resetData: () => void;
 };
 
@@ -38,54 +46,46 @@ const StockContext = createContext<StockContextValue | undefined>(undefined);
 
 const LOCAL_STORAGE_KEY = "gestion-stock:data";
 
-const defaultProducts: Product[] = [
-  {
-    id: "p1",
-    name: "Bière Bock",
-    category: "Boisson",
-    stock: 42,
-    alertThreshold: 50,
-    purchasePrice: 250,
-    salePrice: 350,
-  },
-  {
-    id: "p2",
-    name: "Poulet braisé",
-    category: "Nourriture",
-    stock: 12,
-    alertThreshold: 10,
-    purchasePrice: 1500,
-    salePrice: 2000,
-  },
-  {
-    id: "p3",
-    name: "Charbon 10kg",
-    category: "Charbon",
-    stock: 8,
-    alertThreshold: 15,
-    purchasePrice: 1200,
-    salePrice: 2000,
-  },
+// Prix d'achat fournis, prix de vente = prix d'achat + 300
+const defaultArticles: Article[] = [
+  { id: "a1", name: "BOCK 100cl", purchasePrice: 7050, salePrice: 7350 },
+  { id: "a2", name: "BOCK 65cl", purchasePrice: 5150, salePrice: 5450 },
+  { id: "a3", name: "BOCK 50cl", purchasePrice: 4500, salePrice: 4800 },
+  { id: "a4", name: "BOCK 33Cl", purchasePrice: 6300, salePrice: 6600 },
+  { id: "a5", name: "GUINNESS 65ml", purchasePrice: 11150, salePrice: 11450 },
+  { id: "a6", name: "GUINNESS 28cl", purchasePrice: 14150, salePrice: 14450 },
+  { id: "a7", name: "RACINE FORT 50cl", purchasePrice: 5300, salePrice: 5600 },
+  { id: "a8", name: "BOOSTER RACINE 20cl", purchasePrice: 7500, salePrice: 7800 },
+  { id: "a9", name: "RACINE 33cl", purchasePrice: 6700, salePrice: 7000 },
+  { id: "a10", name: "MALTA G5 30cl", purchasePrice: 8500, salePrice: 8800 },
+  { id: "a11", name: "SUCRERIE 5OCL", purchasePrice: 3700, salePrice: 4000 },
+  { id: "a12", name: "DOPPEL 33cl", purchasePrice: 6800, salePrice: 7100 },
+  { id: "a13", name: "DOPPEL 50cl", purchasePrice: 5300, salePrice: 5600 },
+  { id: "a14", name: "SOMBREROS TEQUILA 50cl", purchasePrice: 4700, salePrice: 5000 },
+  { id: "a15", name: "BOOSTER TEQUILA 33cl", purchasePrice: 8300, salePrice: 8600 },
+  { id: "a16", name: "BOOSTER BANANA", purchasePrice: 7200, salePrice: 7500 },
+  { id: "a17", name: "VIN 100cl", purchasePrice: 19150, salePrice: 19450 },
+  { id: "a18", name: "VIN 50cl", purchasePrice: 16000, salePrice: 16300 },
+  { id: "a19", name: "SUCRERIE 33cl", purchasePrice: 3650, salePrice: 3950 },
+  { id: "a20", name: "SUCRERIE 50CL", purchasePrice: 3700, salePrice: 4000 },
+  { id: "a21", name: "ORANGINA 50CL", purchasePrice: 5000, salePrice: 5300 },
+  { id: "a22", name: "ORANGINA 30cl", purchasePrice: 5790, salePrice: 6090 },
+  { id: "a23", name: "BEAUFORT LAGER 50 CL", purchasePrice: 5300, salePrice: 5600 },
+  { id: "a24", name: "BEAUFORT 33 CL", purchasePrice: 9500, salePrice: 9800 },
+  { id: "a25", name: "CASTEL 50 CL", purchasePrice: 3900, salePrice: 4200 },
+  { id: "a26", name: "CASTEL 33cl", purchasePrice: 8400, salePrice: 8700 },
+  { id: "a27", name: "DOPPEL LAGER 50CL", purchasePrice: 6100, salePrice: 6400 },
+  { id: "a28", name: "CHILL BOCK", purchasePrice: 4050, salePrice: 4350 },
+  { id: "a29", name: "DOPPEL ENERGY MALT 33 CL", purchasePrice: 6500, salePrice: 6800 },
+  { id: "a30", name: "RACINE 33cl", purchasePrice: 6700, salePrice: 7000 },
+  { id: "a31", name: "Despé", purchasePrice: 10600, salePrice: 10900 },
+  { id: "a32", name: "Heineken", purchasePrice: 10600, salePrice: 10900 },
+  { id: "a33", name: "Ivoir black", purchasePrice: 4500, salePrice: 4800 },
+  { id: "a34", name: "Rinho", purchasePrice: 7000, salePrice: 7300 },
 ];
 
-const defaultSales: Sale[] = [
-  {
-    id: "s1",
-    productId: "p1",
-    productName: "Bière Bock",
-    quantity: 3,
-    total: 1050,
-    date: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-  },
-  {
-    id: "s2",
-    productId: "p2",
-    productName: "Poulet braisé",
-    quantity: 1,
-    total: 2000,
-    date: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-  },
-];
+const defaultPurchases: Purchase[] = [];
+const defaultSales: Sale[] = [];
 
 function loadStorage() {
   if (typeof window === "undefined") return null;
@@ -98,83 +98,174 @@ function loadStorage() {
   }
 }
 
-function saveStorage(payload: { products: Product[]; sales: Sale[] }) {
+function saveStorage(payload: { articles: Article[]; purchases: Purchase[]; sales: Sale[] }) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
 }
 
 export function StockProvider({ children }: { children: React.ReactNode }) {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
 
   useEffect(() => {
     const stored = loadStorage();
-    if (stored && Array.isArray(stored.products) && Array.isArray(stored.sales)) {
-      setProducts(stored.products);
+    if (
+      stored &&
+      Array.isArray(stored.articles) &&
+      Array.isArray(stored.purchases) &&
+      Array.isArray(stored.sales)
+    ) {
+      setArticles(stored.articles);
+      setPurchases(stored.purchases);
       setSales(stored.sales);
       return;
     }
-    setProducts(defaultProducts);
+
+    setArticles(defaultArticles);
+    setPurchases(defaultPurchases);
     setSales(defaultSales);
   }, []);
 
   useEffect(() => {
-    saveStorage({ products, sales });
-  }, [products, sales]);
+    saveStorage({ articles, purchases, sales });
+  }, [articles, purchases, sales]);
 
-  const addProduct = (product: Omit<Product, "id">) => {
-    setProducts((prev) => [...prev, { ...product, id: crypto.randomUUID() }]);
-  };
-
-  const updateProduct = (id: string, updates: Partial<Omit<Product, "id">>) => {
-    setProducts((prev) =>
-      prev.map((product) => (product.id === id ? { ...product, ...updates } : product))
+  const isNameTaken = (name: string, excludeId?: string) => {
+    const normalized = name.trim().toLowerCase();
+    return articles.some(
+      (article) =>
+        article.name.trim().toLowerCase() === normalized &&
+        (excludeId ? article.id !== excludeId : true)
     );
   };
 
-  const deleteProduct = (id: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+  const getStockForArticle = (articleId: string) => {
+    const bought = purchases
+      .filter((p) => p.articleId === articleId)
+      .reduce((sum, p) => sum + p.quantity, 0);
+    const sold = sales
+      .filter((s) => s.articleId === articleId)
+      .reduce((sum, s) => sum + s.quantity, 0);
+    return bought - sold;
   };
 
-  const restockProduct = (productId: string, quantity: number) => {
-    if (quantity <= 0) return;
-    setProducts((prev) =>
-      prev.map((product) =>
-        product.id === productId ? { ...product, stock: product.stock + quantity } : product
+  const addArticle = (article: Omit<Article, "id" | "salePrice"> & { salePrice?: number }) => {
+    if (!article.name.trim()) return false;
+    if (isNameTaken(article.name)) return false;
+
+    const salePrice = article.salePrice ?? article.purchasePrice + 300;
+    setArticles((prev) => [...prev, { id: crypto.randomUUID(), name: article.name.trim(), purchasePrice: article.purchasePrice, salePrice }]);
+    return true;
+  };
+
+  const updateArticle = (id: string, updates: Partial<Omit<Article, "id">>) => {
+    if (updates.name && isNameTaken(updates.name, id)) return false;
+
+    setArticles((prev) =>
+      prev.map((article) =>
+        article.id === id
+          ? {
+              ...article,
+              ...updates,
+              name: updates.name ? updates.name.trim() : article.name,
+              salePrice: updates.salePrice ?? article.salePrice,
+            }
+          : article
+      )
+    );
+    return true;
+  };
+
+  const deleteArticle = (id: string) => {
+    setArticles((prev) => prev.filter((article) => article.id !== id));
+    setPurchases((prev) => prev.filter((purchase) => purchase.articleId !== id));
+    setSales((prev) => prev.filter((sale) => sale.articleId !== id));
+  };
+
+  const addPurchase = (articleId: string, quantity: number) => {
+    if (quantity <= 0) return false;
+    const article = articles.find((a) => a.id === articleId);
+    if (!article) return false;
+
+    const newPurchase: Purchase = {
+      id: crypto.randomUUID(),
+      articleId,
+      quantity,
+      unitPrice: article.purchasePrice,
+      date: new Date().toISOString(),
+    };
+
+    setPurchases((prev) => [newPurchase, ...prev]);
+    return true;
+  };
+
+  const updatePurchase = (id: string, updates: Partial<Omit<Purchase, "id" | "articleId" | "unitPrice">>) => {
+    setPurchases((prev) =>
+      prev.map((purchase) =>
+        purchase.id === id ? { ...purchase, ...updates } : purchase
       )
     );
   };
 
-  const recordSale = (productId: string, quantity: number) => {
-    if (quantity <= 0) return;
-    const product = products.find((p) => p.id === productId);
-    if (!product) return;
+  const deletePurchase = (id: string) => {
+    setPurchases((prev) => prev.filter((purchase) => purchase.id !== id));
+  };
+
+  const addSale = (articleId: string, quantity: number) => {
+    if (quantity <= 0) return false;
+    const article = articles.find((a) => a.id === articleId);
+    if (!article) return false;
+
+    const available = getStockForArticle(articleId);
+    if (quantity > available) return false;
 
     const newSale: Sale = {
       id: crypto.randomUUID(),
-      productId,
-      productName: product.name,
+      articleId,
       quantity,
-      total: product.salePrice * quantity,
+      unitPrice: article.salePrice,
       date: new Date().toISOString(),
     };
 
     setSales((prev) => [newSale, ...prev]);
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === productId ? { ...p, stock: Math.max(0, p.stock - quantity) } : p
-      )
+    return true;
+  };
+
+  const updateSale = (id: string, updates: Partial<Omit<Sale, "id" | "articleId" | "unitPrice">>) => {
+    setSales((prev) =>
+      prev.map((sale) => (sale.id === id ? { ...sale, ...updates } : sale))
     );
   };
 
+  const deleteSale = (id: string) => {
+    setSales((prev) => prev.filter((sale) => sale.id !== id));
+  };
+
   const resetData = () => {
-    setProducts(defaultProducts);
+    setArticles(defaultArticles);
+    setPurchases(defaultPurchases);
     setSales(defaultSales);
   };
 
   const value = useMemo(
-    () => ({ products, sales, addProduct, updateProduct, deleteProduct, recordSale, restockProduct, resetData }),
-    [products, sales]
+    () => ({
+      articles,
+      purchases,
+      sales,
+      addArticle,
+      updateArticle,
+      deleteArticle,
+      addPurchase,
+      updatePurchase,
+      deletePurchase,
+      addSale,
+      updateSale,
+      deleteSale,
+      getStockForArticle,
+      resetData,
+    }),
+    [articles, purchases, sales]
   );
 
   return <StockContext.Provider value={value}>{children}</StockContext.Provider>;

@@ -14,14 +14,26 @@ function formatCurrency(value: number) {
 }
 
 export default function DashboardClient() {
-  const { products, sales } = useStock();
+  const { articles, sales, getStockForArticle } = useStock();
 
-  const alertProducts = useMemo(
-    () => products.filter((p) => p.stock <= p.alertThreshold),
-    [products]
+  const articlesWithStock = useMemo(
+    () =>
+      articles.map((article) => ({
+        article,
+        stock: getStockForArticle(article.id),
+      })),
+    [articles, getStockForArticle]
   );
 
-  const totalStock = useMemo(() => products.reduce((sum, p) => sum + p.stock, 0), [products]);
+  const alertArticles = useMemo(
+    () => articlesWithStock.filter(({ stock }) => stock < 3),
+    [articlesWithStock]
+  );
+
+  const totalStock = useMemo(
+    () => articlesWithStock.reduce((sum, entry) => sum + entry.stock, 0),
+    [articlesWithStock]
+  );
 
   const todaySalesTotal = useMemo(() => {
     const today = new Date();
@@ -34,7 +46,7 @@ export default function DashboardClient() {
           d.getDate() === today.getDate()
         );
       })
-      .reduce((sum, sale) => sum + sale.total, 0);
+      .reduce((sum, sale) => sum + sale.unitPrice * sale.quantity, 0);
   }, [sales]);
 
   return (
@@ -47,12 +59,17 @@ export default function DashboardClient() {
       <section className="grid gap-4 md:grid-cols-3">
         <StatCard
           label="Alertes"
-          value={alertProducts.length}
-          helpText={alertProducts.length ? "Articles en dessous du seuil critique" : "Aucune alerte"}
-          color={alertProducts.length ? "red" : "green"}
+          value={alertArticles.length}
+          helpText={alertArticles.length ? "Articles en dessous du seuil critique" : "Aucune alerte"}
+          color={alertArticles.length ? "red" : "green"}
         />
         <StatCard label="Total stock" value={totalStock} helpText="Quantité totale en magasin" color="slate" />
-        <StatCard label="Ventes du jour" value={formatCurrency(todaySalesTotal)} helpText="Recette enregistrée aujourd'hui" color="amber" />
+        <StatCard
+          label="Ventes du jour"
+          value={formatCurrency(todaySalesTotal)}
+          helpText="Recette enregistrée aujourd'hui"
+          color="amber"
+        />
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -61,20 +78,20 @@ export default function DashboardClient() {
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between">
             <h2 className="text-base font-semibold text-slate-900">Alertes de stock</h2>
-            <span className="text-sm text-slate-500">{alertProducts.length} articles</span>
+            <span className="text-sm text-slate-500">{alertArticles.length} articles</span>
           </div>
-          {alertProducts.length === 0 ? (
+          {alertArticles.length === 0 ? (
             <p className="mt-3 text-sm text-slate-600">Tout est bon pour l'instant.</p>
           ) : (
             <ul className="mt-4 space-y-2">
-              {alertProducts.map((product) => (
+              {alertArticles.map(({ article, stock }) => (
                 <li
-                  key={product.id}
+                  key={article.id}
                   className="flex flex-col gap-1 rounded-lg border border-red-100 bg-red-50 p-3"
                 >
-                  <span className="font-medium text-red-800">{product.name}</span>
+                  <span className="font-medium text-red-800">{article.name}</span>
                   <span className="text-sm text-red-700">
-                    {product.stock} restant{product.stock > 1 ? "s" : ""} (seuil {product.alertThreshold})
+                    {stock} restant{stock > 1 ? "s" : ""} (seuil 3)
                   </span>
                 </li>
               ))}
