@@ -46,7 +46,10 @@ export default function DashboardClient() {
           d.getDate() === today.getDate()
         );
       })
-      .reduce((sum, sale) => sum + sale.unitPrice * sale.quantity, 0);
+      .reduce((sum, sale) => {
+        const saleTotal = sale.items.reduce((inner, item) => inner + item.unitPrice * item.quantity, 0);
+        return sum + saleTotal;
+      }, 0);
   }, [sales]);
 
   return (

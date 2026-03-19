@@ -52,8 +52,8 @@ export default function InventaireClient() {
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Article</th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Stock</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Prix achat</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Prix vente</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Valeur achat</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Valeur vente</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -73,8 +73,8 @@ export default function InventaireClient() {
                       <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
                         {stock} {isLow ? "⚠️" : ""}
                       </td>
-                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.purchasePrice)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(article.salePrice)}</td>
+                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(stock * article.purchasePrice)}</td>
+                      <td className="px-4 py-3 text-right text-sm text-slate-700">{formatCurrency(stock * article.salePrice)}</td>
                     </tr>
                   );
                 })

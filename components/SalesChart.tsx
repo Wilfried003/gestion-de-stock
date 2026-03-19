@@ -13,7 +13,9 @@ function buildHourlyTotals(sales: Sale[]) {
     const date = new Date(sale.date);
     if (date.getTime() < cutoff) continue;
     const hour = date.getHours();
-    buckets[hour].total += sale.unitPrice * sale.quantity;
+
+    const saleTotal = sale.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    buckets[hour].total += saleTotal;
   }
 
   return buckets;

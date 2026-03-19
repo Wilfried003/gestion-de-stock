@@ -9,19 +9,23 @@ export type Article = {
   salePrice: number;
 };
 
-export type Purchase = {
-  id: string;
+export type TransactionLine = {
   articleId: string;
   quantity: number;
   unitPrice: number;
+};
+
+export type Purchase = {
+  id: string;
+  name: string;
+  items: TransactionLine[];
   date: string; // ISO
 };
 
 export type Sale = {
   id: string;
-  articleId: string;
-  quantity: number;
-  unitPrice: number;
+  name: string;
+  items: TransactionLine[];
   date: string; // ISO
 };
 
@@ -29,14 +33,14 @@ export type StockContextValue = {
   articles: Article[];
   purchases: Purchase[];
   sales: Sale[];
-  addArticle: (article: Omit<Article, "id" | "salePrice"> & { salePrice?: number }) => boolean;
+  addArticle: (article: Omit<Article, "id">) => boolean;
   updateArticle: (id: string, updates: Partial<Omit<Article, "id">>) => boolean;
   deleteArticle: (id: string) => void;
-  addPurchase: (articleId: string, quantity: number) => boolean;
-  updatePurchase: (id: string, updates: Partial<Omit<Purchase, "id" | "articleId" | "unitPrice">>) => void;
+  addPurchase: (name: string, items: TransactionLine[]) => boolean;
+  updatePurchase: (id: string, updates: Partial<Omit<Purchase, "id">>) => boolean;
   deletePurchase: (id: string) => void;
-  addSale: (articleId: string, quantity: number) => boolean;
-  updateSale: (id: string, updates: Partial<Omit<Sale, "id" | "articleId" | "unitPrice">>) => void;
+  addSale: (name: string, items: TransactionLine[]) => boolean;
+  updateSale: (id: string, updates: Partial<Omit<Sale, "id">>) => boolean;
   deleteSale: (id: string) => void;
   getStockForArticle: (articleId: string) => number;
   resetData: () => void;
@@ -46,7 +50,7 @@ const StockContext = createContext<StockContextValue | undefined>(undefined);
 
 const LOCAL_STORAGE_KEY = "gestion-stock:data";
 
-// Prix d'achat fournis, prix de vente = prix d'achat + 300
+// Prix d'achat et prix de vente sont saisis séparément (par l'utilisateur)
 const defaultArticles: Article[] = [
   { id: "a1", name: "BOCK 100cl", purchasePrice: 7050, salePrice: 7350 },
   { id: "a2", name: "BOCK 65cl", purchasePrice: 5150, salePrice: 5450 },
@@ -141,21 +145,38 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getStockForArticle = (articleId: string) => {
-    const bought = purchases
-      .filter((p) => p.articleId === articleId)
-      .reduce((sum, p) => sum + p.quantity, 0);
-    const sold = sales
-      .filter((s) => s.articleId === articleId)
-      .reduce((sum, s) => sum + s.quantity, 0);
+    const bought = purchases.reduce((sum, purchase) => {
+      const qty = purchase.items.reduce(
+        (inner, item) => (item.articleId === articleId ? inner + item.quantity : inner),
+        0
+      );
+      return sum + qty;
+    }, 0);
+
+    const sold = sales.reduce((sum, sale) => {
+      const qty = sale.items.reduce(
+        (inner, item) => (item.articleId === articleId ? inner + item.quantity : inner),
+        0
+      );
+      return sum + qty;
+    }, 0);
+
     return bought - sold;
   };
 
-  const addArticle = (article: Omit<Article, "id" | "salePrice"> & { salePrice?: number }) => {
+  const addArticle = (article: Omit<Article, "id">) => {
     if (!article.name.trim()) return false;
     if (isNameTaken(article.name)) return false;
 
-    const salePrice = article.salePrice ?? article.purchasePrice + 300;
-    setArticles((prev) => [...prev, { id: crypto.randomUUID(), name: article.name.trim(), purchasePrice: article.purchasePrice, salePrice }]);
+    setArticles((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        name: article.name.trim(),
+        purchasePrice: article.purchasePrice,
+        salePrice: article.salePrice,
+      },
+    ]);
     return true;
   };
 
@@ -179,20 +200,47 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
 
   const deleteArticle = (id: string) => {
     setArticles((prev) => prev.filter((article) => article.id !== id));
-    setPurchases((prev) => prev.filter((purchase) => purchase.articleId !== id));
-    setSales((prev) => prev.filter((sale) => sale.articleId !== id));
+
+    setPurchases((prev) =>
+      prev
+        .map((purchase) => ({
+          ...purchase,
+          items: purchase.items.filter((item) => item.articleId !== id),
+        }))
+        .filter((purchase) => purchase.items.length > 0)
+    );
+
+    setSales((prev) =>
+      prev
+        .map((sale) => ({
+          ...sale,
+          items: sale.items.filter((item) => item.articleId !== id),
+        }))
+        .filter((sale) => sale.items.length > 0)
+    );
   };
 
-  const addPurchase = (articleId: string, quantity: number) => {
-    if (quantity <= 0) return false;
-    const article = articles.find((a) => a.id === articleId);
-    if (!article) return false;
+  const addPurchase = (name: string, items: TransactionLine[]) => {
+    const trimmedName = name.trim();
+    if (!trimmedName) return false;
+
+    const validItems = items
+      .map((item) => {
+        const article = articles.find((a) => a.id === item.articleId);
+        return {
+          articleId: item.articleId,
+          quantity: Math.max(0, item.quantity),
+          unitPrice: article?.purchasePrice ?? 0,
+        };
+      })
+      .filter((item) => item.quantity > 0 && articles.some((a) => a.id === item.articleId));
+
+    if (validItems.length === 0) return false;
 
     const newPurchase: Purchase = {
       id: crypto.randomUUID(),
-      articleId,
-      quantity,
-      unitPrice: article.purchasePrice,
+      name: trimmedName,
+      items: validItems,
       date: new Date().toISOString(),
     };
 
@@ -200,31 +248,71 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const updatePurchase = (id: string, updates: Partial<Omit<Purchase, "id" | "articleId" | "unitPrice">>) => {
+  const updatePurchase = (id: string, updates: Partial<Omit<Purchase, "id">>) => {
+    let updated = false;
     setPurchases((prev) =>
-      prev.map((purchase) =>
-        purchase.id === id ? { ...purchase, ...updates } : purchase
-      )
+      prev.map((purchase) => {
+        if (purchase.id !== id) return purchase;
+
+        updated = true;
+        const updatedName = updates.name ? updates.name.trim() : purchase.name;
+        const updatedItems = updates.items
+          ? updates.items
+              .map((item) => {
+                const article = articles.find((a) => a.id === item.articleId);
+                return {
+                  articleId: item.articleId,
+                  quantity: Math.max(0, item.quantity),
+                  unitPrice: article?.purchasePrice ?? 0,
+                };
+              })
+              .filter((item) => item.quantity > 0 && articles.some((a) => a.id === item.articleId))
+          : purchase.items;
+
+        return {
+          ...purchase,
+          name: updatedName,
+          items: updatedItems,
+        };
+      })
     );
+    return updated;
   };
 
   const deletePurchase = (id: string) => {
     setPurchases((prev) => prev.filter((purchase) => purchase.id !== id));
   };
 
-  const addSale = (articleId: string, quantity: number) => {
-    if (quantity <= 0) return false;
-    const article = articles.find((a) => a.id === articleId);
-    if (!article) return false;
+  const addSale = (name: string, items: TransactionLine[]) => {
+    const trimmedName = name.trim();
+    if (!trimmedName) return false;
 
-    const available = getStockForArticle(articleId);
-    if (quantity > available) return false;
+    const validItems = items
+      .map((item) => {
+        const article = articles.find((a) => a.id === item.articleId);
+        return {
+          articleId: item.articleId,
+          quantity: Math.max(0, item.quantity),
+          unitPrice: article?.salePrice ?? 0,
+        };
+      })
+      .filter((item) => item.quantity > 0 && articles.some((a) => a.id === item.articleId));
+
+    if (validItems.length === 0) return false;
+
+    const requiredByArticle = validItems.reduce<Record<string, number>>((acc, item) => {
+      acc[item.articleId] = (acc[item.articleId] ?? 0) + item.quantity;
+      return acc;
+    }, {});
+
+    for (const [articleId, needed] of Object.entries(requiredByArticle)) {
+      if (needed > getStockForArticle(articleId)) return false;
+    }
 
     const newSale: Sale = {
       id: crypto.randomUUID(),
-      articleId,
-      quantity,
-      unitPrice: article.salePrice,
+      name: trimmedName,
+      items: validItems,
       date: new Date().toISOString(),
     };
 
@@ -232,10 +320,52 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const updateSale = (id: string, updates: Partial<Omit<Sale, "id" | "articleId" | "unitPrice">>) => {
+  const updateSale = (id: string, updates: Partial<Omit<Sale, "id">>) => {
+    let updated = false;
     setSales((prev) =>
-      prev.map((sale) => (sale.id === id ? { ...sale, ...updates } : sale))
+      prev.map((sale) => {
+        if (sale.id !== id) return sale;
+
+        const updatedName = updates.name ? updates.name.trim() : sale.name;
+        const updatedItems = updates.items
+          ? updates.items
+              .map((item) => {
+                const article = articles.find((a) => a.id === item.articleId);
+                return {
+                  articleId: item.articleId,
+                  quantity: Math.max(0, item.quantity),
+                  unitPrice: article?.salePrice ?? 0,
+                };
+              })
+              .filter((item) => item.quantity > 0 && articles.some((a) => a.id === item.articleId))
+          : sale.items;
+
+        const oldQuantities = sale.items.reduce<Record<string, number>>((acc, item) => {
+          acc[item.articleId] = (acc[item.articleId] ?? 0) + item.quantity;
+          return acc;
+        }, {});
+
+        const newQuantities = updatedItems.reduce<Record<string, number>>((acc, item) => {
+          acc[item.articleId] = (acc[item.articleId] ?? 0) + item.quantity;
+          return acc;
+        }, {});
+
+        for (const [articleId, newQty] of Object.entries(newQuantities)) {
+          const availableBefore = getStockForArticle(articleId) + (oldQuantities[articleId] ?? 0);
+          if (newQty > availableBefore) {
+            return sale; // ignore update when invalid
+          }
+        }
+
+        updated = true;
+        return {
+          ...sale,
+          name: updatedName,
+          items: updatedItems,
+        };
+      })
     );
+    return updated;
   };
 
   const deleteSale = (id: string) => {

@@ -19,6 +19,7 @@ export default function ArticlesClient() {
   const [formState, setFormState] = useState({
     name: "",
     purchasePrice: 0,
+    salePrice: 0,
   });
 
   const filtered = useMemo(() => {
@@ -30,7 +31,7 @@ export default function ArticlesClient() {
 
   const resetForm = () => {
     setEditing(null);
-    setFormState({ name: "", purchasePrice: 0 });
+    setFormState({ name: "", purchasePrice: 0, salePrice: 0 });
     setError(null);
   };
 
@@ -40,6 +41,7 @@ export default function ArticlesClient() {
 
     const name = formState.name.trim();
     const purchasePrice = Math.max(0, formState.purchasePrice);
+    const salePrice = Math.max(0, formState.salePrice);
 
     if (!name) {
       setError("Le nom de l'article est requis.");
@@ -51,10 +53,15 @@ export default function ArticlesClient() {
       return;
     }
 
-    const payload = { name, purchasePrice };
+    if (salePrice <= 0) {
+      setError("Le prix de vente doit être supérieur à 0.");
+      return;
+    }
+
+    const payload = { name, purchasePrice, salePrice };
 
     const ok = editing
-      ? updateArticle(editing.id, { name, purchasePrice })
+      ? updateArticle(editing.id, { name, purchasePrice, salePrice })
       : addArticle(payload);
 
     if (!ok) {
@@ -67,7 +74,7 @@ export default function ArticlesClient() {
 
   const startEdit = (article: Article) => {
     setEditing(article);
-    setFormState({ name: article.name, purchasePrice: article.purchasePrice });
+    setFormState({ name: article.name, purchasePrice: article.purchasePrice, salePrice: article.salePrice });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -76,7 +83,7 @@ export default function ArticlesClient() {
       <header className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Articles</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Enregistrez les types d'articles achetés/vendus. Le prix de vente est calculé automatiquement (+300).
+          Enregistrez les types d'articles achetés/vendus. Le prix de vente peut être défini manuellement.
         </p>
       </header>
 
@@ -103,6 +110,17 @@ export default function ArticlesClient() {
               min={0}
               value={formState.purchasePrice}
               onChange={(e) => setFormState((s) => ({ ...s, purchasePrice: Number(e.target.value) }))}
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-slate-700">Prix de vente (FCFA)</label>
+            <input
+              type="number"
+              min={0}
+              value={formState.salePrice}
+              onChange={(e) => setFormState((s) => ({ ...s, salePrice: Number(e.target.value) }))}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
             />
           </div>
