@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  height: 100%;
+}
+
+:root {
+  --foreground-rgb: 15, 23, 42;
+  --background-start-rgb: 248, 250, 252;
+  --background-end-rgb: 255, 255, 255;
+}
+
+body {
+  color: rgb(var(--foreground-rgb));
+  background: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(var(--background-end-rgb))
+    )
+    rgb(var(--background-start-rgb));
+}
+
+/* Custom color variables */
+:root {
+  --primary-accent: #d97706;
+  --serif-font: 'Georgia, serif';
+}
+
+/* Utility classes */
+.serif-font {
+  font-family: var(--serif-font);
+}
+
+.accent-color {
+  color: var(--primary-accent);
+}
+
+.accent-border {
+  border-color: var(--primary-accent);
+}
+
